@@ -7,6 +7,7 @@ namespace Warehouse.Domain.Tests.Products;
 public sealed class ProductTests
 {
     private static readonly TenantId Tenant = TenantId.New();
+    private static readonly DateTime Now = new(2026, 12, 10, 9, 0, 0, DateTimeKind.Utc);
 
     [Fact]
     public void Create_normalizes_sku_and_starts_with_empty_stock()
@@ -26,23 +27,31 @@ public sealed class ProductTests
         Assert.Throws<DomainException>(() => Product.Create(Tenant, sku, "Small box"));
 
     [Fact]
-    public void Receiving_then_shipping_updates_quantity_on_hand()
+    public void Every_stock_change_produces_a_matching_ledger_entry()
     {
         var product = Product.Create(Tenant, "BOX", "Box");
 
-        product.ReceiveStock(10);
-        product.ShipStock(4);
+        var receipt = product.ReceiveStock(10, Now);
+        var shipment = product.ShipStock(4, Now.AddMinutes(5));
 
         Assert.Equal(6, product.QuantityOnHand);
+
+        Assert.Equal((StockMovementType.Receipt, 10, 10), (receipt.Type, receipt.Quantity, receipt.QuantityAfter));
+        Assert.Equal((StockMovementType.Shipment, 4, 6), (shipment.Type, shipment.Quantity, shipment.QuantityAfter));
+        Assert.All([receipt, shipment], movement =>
+        {
+            Assert.Equal(product.Id, movement.ProductId);
+            Assert.Equal(Tenant, movement.TenantId);
+        });
     }
 
     [Fact]
     public void Shipping_more_than_on_hand_is_rejected_and_leaves_stock_unchanged()
     {
         var product = Product.Create(Tenant, "BOX", "Box");
-        product.ReceiveStock(3);
+        product.ReceiveStock(3, Now);
 
-        Assert.Throws<DomainException>(() => product.ShipStock(4));
+        Assert.Throws<DomainException>(() => product.ShipStock(4, Now));
         Assert.Equal(3, product.QuantityOnHand);
     }
 
@@ -53,7 +62,15 @@ public sealed class ProductTests
     {
         var product = Product.Create(Tenant, "BOX", "Box");
 
-        Assert.Throws<DomainException>(() => product.ReceiveStock(quantity));
-        Assert.Throws<DomainException>(() => product.ShipStock(quantity));
+        Assert.Throws<DomainException>(() => product.ReceiveStock(quantity, Now));
+        Assert.Throws<DomainException>(() => product.ShipStock(quantity, Now));
+    }
+
+    [Fact]
+    public void Movement_times_must_be_utc()
+    {
+        var product = Product.Create(Tenant, "BOX", "Box");
+
+        Assert.Throws<ArgumentException>(() => product.ReceiveStock(1, DateTime.Now));
     }
 }

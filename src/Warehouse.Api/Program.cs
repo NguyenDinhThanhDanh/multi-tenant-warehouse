@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Warehouse.Api.Endpoints;
 using Warehouse.Api.ErrorHandling;
 using Warehouse.Api.Security;
@@ -14,6 +15,9 @@ builder.Services
     .AddSecurity()
     .AddTenancy(builder.Configuration);
 
+// Enums travel as readable strings ("Receipt"), not numbers.
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
@@ -34,5 +38,6 @@ if (app.Environment.IsDevelopment())
 
 app.MapHealthChecks("/health").AllowAnonymous();
 app.MapProductEndpoints();
+app.MapStockMovementEndpoints();
 
 await app.RunAsync();

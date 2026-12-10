@@ -30,10 +30,15 @@ public sealed class Product : Entity<Guid>, ITenantOwned
         Name = Guard.NotEmpty(name, NameMaxLength, nameof(Name)),
     };
 
-    public void ReceiveStock(int quantity) =>
+    /// <returns>The ledger entry for this receipt, to be saved with the product.</returns>
+    public StockMovement ReceiveStock(int quantity, DateTime occurredAtUtc)
+    {
         QuantityOnHand += Guard.Positive(quantity, "Quantity");
+        return new StockMovement(this, StockMovementType.Receipt, quantity, occurredAtUtc);
+    }
 
-    public void ShipStock(int quantity)
+    /// <returns>The ledger entry for this shipment, to be saved with the product.</returns>
+    public StockMovement ShipStock(int quantity, DateTime occurredAtUtc)
     {
         Guard.Positive(quantity, "Quantity");
 
@@ -44,5 +49,6 @@ public sealed class Product : Entity<Guid>, ITenantOwned
         }
 
         QuantityOnHand -= quantity;
+        return new StockMovement(this, StockMovementType.Shipment, quantity, occurredAtUtc);
     }
 }

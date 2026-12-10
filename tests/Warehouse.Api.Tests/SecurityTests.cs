@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using Warehouse.Api.Endpoints;
 using Warehouse.Api.Security;
+using Warehouse.Application.Common;
 using Warehouse.Application.Products;
+using Warehouse.Application.StockMovements;
 
 namespace Warehouse.Api.Tests;
 
@@ -63,6 +65,27 @@ public sealed class SecurityTests(WarehouseApiFactory api) : IClassFixture<Wareh
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await contoso.GetAsync($"/api/products/{product!.Id}", Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await fabrikam.GetAsync($"/api/products/{product.Id}", Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Stock_changes_appear_in_the_tenants_ledger_only()
+    {
+        var contoso = api.CreateClientFor("contoso", Roles.InventoryManager);
+        var fabrikam = api.CreateClientFor("fabrikam", Roles.InventoryManager);
+        var created = await contoso.PostAsJsonAsync("/api/products", NewProduct(), Ct);
+        var product = await created.Content.ReadFromJsonAsync<ProductResponse>(Ct);
+
+        await contoso.PostAsJsonAsync($"/api/products/{product!.Id}/receive", new StockQuantityRequest(8), Ct);
+        await contoso.PostAsJsonAsync($"/api/products/{product.Id}/ship", new StockQuantityRequest(3), Ct);
+
+        var contosoLedger = await contoso.GetStringAsync($"/api/stock-movements?productId={product.Id}", Ct);
+        var fabrikamLedger = await fabrikam.GetFromJsonAsync<PagedResult<StockMovementResponse>>(
+            $"/api/stock-movements?productId={product.Id}", Ct);
+
+        // Newest first, enum as text, product details included.
+        Assert.Matches("\"type\":\"Shipment\".*\"quantityAfter\":5.*\"type\":\"Receipt\".*\"quantityAfter\":8", contosoLedger);
+        Assert.Contains(product.Sku, contosoLedger, StringComparison.Ordinal);
+        Assert.Empty(fabrikamLedger!.Items);
     }
 
     private static CreateProductRequest NewProduct() => new($"SKU-{Guid.NewGuid():N}"[..20], "Test product");
