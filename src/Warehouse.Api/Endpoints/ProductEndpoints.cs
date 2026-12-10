@@ -41,8 +41,9 @@ internal static class ProductEndpoints
         ListProductsHandler handler,
         CancellationToken cancellationToken,
         int page = 1,
-        int pageSize = ListProductsQuery.DefaultPageSize) =>
-        TypedResults.Ok(await handler.HandleAsync(new ListProductsQuery(page, pageSize), cancellationToken));
+        int pageSize = PageRequest.DefaultPageSize) =>
+        TypedResults.Ok(await handler.HandleAsync(
+            new ListProductsQuery(new PageRequest(page, pageSize)), cancellationToken));
 
     private static async Task<Ok<ProductResponse>> GetAsync(
         Guid id,

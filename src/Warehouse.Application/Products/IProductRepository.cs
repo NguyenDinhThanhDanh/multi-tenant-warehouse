@@ -1,3 +1,4 @@
+using Warehouse.Application.Common;
 using Warehouse.Domain.Products;
 
 namespace Warehouse.Application.Products;
@@ -5,6 +6,7 @@ namespace Warehouse.Application.Products;
 /// <summary>
 /// Persistence for products. Every method is already scoped to the current tenant,
 /// which is why none of them takes a tenant id.
+/// Writes load entities; reads project straight to response DTOs (only the needed columns, no tracking).
 /// </summary>
 public interface IProductRepository
 {
@@ -12,9 +14,7 @@ public interface IProductRepository
 
     Task<bool> SkuExistsAsync(string sku, CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<Product>> ListAsync(int skip, int take, CancellationToken cancellationToken = default);
-
-    Task<int> CountAsync(CancellationToken cancellationToken = default);
-
     void Add(Product product);
+
+    Task<PagedResult<ProductResponse>> ListAsync(PageRequest page, CancellationToken cancellationToken = default);
 }
