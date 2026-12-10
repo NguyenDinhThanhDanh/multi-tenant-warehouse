@@ -17,4 +17,7 @@ public interface IProductRepository
     void Add(Product product);
 
     Task<PagedResult<ProductResponse>> ListAsync(PageRequest page, CancellationToken cancellationToken = default);
+
+    /// <summary>Products with a quantity on hand at or below <paramref name="threshold"/>, lowest first.</summary>
+    Task<IReadOnlyList<ProductResponse>> ListLowStockAsync(int threshold, CancellationToken cancellationToken = default);
 }

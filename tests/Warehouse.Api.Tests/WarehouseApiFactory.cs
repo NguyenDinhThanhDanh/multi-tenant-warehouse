@@ -77,6 +77,7 @@ public sealed class WarehouseApiFactory : WebApplicationFactory<Program>, IAsync
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Warehouse", "replaced-in-tests");
+        builder.UseSetting("BackgroundJobs:LowStockMonitor:Enabled", "false");
 
         builder.ConfigureTestServices(services =>
         {

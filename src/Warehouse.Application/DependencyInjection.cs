@@ -16,6 +16,7 @@ public static class DependencyInjection
             services.AddScoped<ListProductsHandler>();
             services.AddScoped<ReceiveStockHandler>();
             services.AddScoped<ShipStockHandler>();
+            services.AddScoped<GetLowStockProductsHandler>();
             services.AddScoped<ListStockMovementsHandler>();
 
             return services;

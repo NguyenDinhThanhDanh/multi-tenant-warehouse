@@ -24,7 +24,6 @@ internal sealed class TenantStore(WarehouseDbContext dbContext, IMemoryCache cac
         }
 
         var tenant = await dbContext.Tenants
-            .AsNoTracking()
             .Where(t => t.Identifier == normalized && t.IsActive)
             .Select(t => new TenantInfo(t.Id, t.Identifier, t.Name))
             .SingleOrDefaultAsync(cancellationToken);
@@ -36,4 +35,11 @@ internal sealed class TenantStore(WarehouseDbContext dbContext, IMemoryCache cac
 
         return tenant;
     }
+
+    public async Task<IReadOnlyList<TenantInfo>> ListActiveAsync(CancellationToken cancellationToken = default) =>
+        await dbContext.Tenants
+            .Where(t => t.IsActive)
+            .OrderBy(t => t.Identifier)
+            .Select(t => new TenantInfo(t.Id, t.Identifier, t.Name))
+            .ToListAsync(cancellationToken);
 }

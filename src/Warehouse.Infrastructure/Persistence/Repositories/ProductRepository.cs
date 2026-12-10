@@ -28,4 +28,14 @@ internal sealed class ProductRepository(WarehouseDbContext dbContext) : IProduct
             .OrderBy(product => product.Sku) // SKU is unique per tenant, so pages are stable.
             .Select(ToResponse)
             .ToPagedResultAsync(page, cancellationToken);
+
+    public async Task<IReadOnlyList<ProductResponse>> ListLowStockAsync(
+        int threshold,
+        CancellationToken cancellationToken = default) =>
+        await dbContext.Products
+            .Where(product => product.QuantityOnHand <= threshold)
+            .OrderBy(product => product.QuantityOnHand)
+            .ThenBy(product => product.Sku)
+            .Select(ToResponse)
+            .ToListAsync(cancellationToken);
 }
