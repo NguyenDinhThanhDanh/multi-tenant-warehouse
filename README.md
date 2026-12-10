@@ -14,9 +14,9 @@ Api ──► Infrastructure ──► Application ──► Domain
 
 | Project | Responsibility | Depends on |
 |---|---|---|
-| `Warehouse.Domain` | Entities and business rules (`Tenant`, `Product`). No framework code. | nothing |
+| `Warehouse.Domain` | Entities and business rules (`Tenant`, `Product`, `StockMovement`). No framework code. | nothing |
 | `Warehouse.Application` | Use cases (one handler per use case) and the abstractions they need (`IProductRepository`, `ITenantContext`, `IUnitOfWork`). | Domain |
-| `Warehouse.Infrastructure` | EF Core + PostgreSQL, repositories, tenant storage, **tenant isolation**. | Application |
+| `Warehouse.Infrastructure` | EF Core + PostgreSQL, repositories, tenant storage, **tenant isolation**, background jobs. | Application |
 | `Warehouse.Api` | HTTP: endpoints, authentication, tenant resolution, error handling. The composition root. | Application, Infrastructure |
 
 ## Multi-tenancy
@@ -40,6 +40,40 @@ As a result, application code and repositories **never pass a tenant id around**
 entity only has to implement `ITenantOwned`. `TenantIsolationTests` prove these guarantees.
 
 Endpoints opt in with `.RequireTenant()` on their route group. Health checks and OpenAPI stay tenant-agnostic.
+
+## Data access
+
+**Writes go through entities; reads project straight to DTOs.**
+
+- **Commands** load the entity, call its methods (which enforce the rules), and save once. Receiving or shipping stock
+  also returns a `StockMovement` ledger entry, saved in the same transaction, so stock and ledger can't disagree.
+- **Queries** use `Select(...)` into response records: the database returns only the needed columns, and nothing is tracked.
+
+**No N+1.** The ledger shows each movement with its product's SKU and name. Reading `movement.Product.Sku` inside the
+projection makes EF Core emit one SQL `JOIN`, so a page costs one query instead of 1 + N.
+`StockLedgerQueryTests` counts the SQL commands to prove it: always 2 (count + page), whether there are 3 or 30 products.
+
+**Pagination.** Every list takes a `PageRequest` (page from 1, size capped at 100) and returns `PagedResult<T>`
+(`items`, `page`, `pageSize`, `totalCount`, `totalPages`). One helper, `ToPagedResultAsync`, runs it everywhere.
+Lists are always ordered by a unique key (`Sku`, or `OccurredAtUtc` then `Id`), so rows never repeat or vanish between pages.
+
+## Background jobs
+
+`LowStockMonitor` (a `BackgroundService`) runs on a `PeriodicTimer` and reports products at or below a threshold, for every active tenant.
+
+The key detail is **scopes**. A hosted service is a singleton that lives as long as the app, while `WarehouseDbContext` is
+scoped (short-lived, not thread-safe, bound to one tenant). So the job never injects the `DbContext`. It uses
+`IServiceScopeFactory` to open **one scope per tenant**, sets that scope's `TenantContext` itself (there is no HTTP
+request), and calls the same use case an endpoint would. The query filters then isolate tenants as usual.
+
+It also handles failures: one failing tenant doesn't stop the others, and a failed run is logged instead of crashing the
+app (an unhandled exception in a `BackgroundService` stops the host).
+
+```json
+"BackgroundJobs": { "LowStockMonitor": { "Enabled": true, "Interval": "01:00:00", "Threshold": 10 } }
+```
+
+Development runs it every 30 seconds. `LowStockMonitorTests` runs it with the real service registrations against two tenants.
 
 ## Authentication and authorization
 
@@ -122,10 +156,11 @@ curl -X POST localhost:5080/api/products -H "Authorization: Bearer $TOKEN" \
 | Method | Route | |
 |---|---|---|
 | `POST` | `/api/products` | Create a product (SKU unique per tenant). Needs `ManageInventory` |
-| `GET` | `/api/products?page=&pageSize=` | List products |
+| `GET` | `/api/products?page=&pageSize=` | List products, by SKU |
 | `GET` | `/api/products/{id}` | Get a product |
 | `POST` | `/api/products/{id}/receive` | Receive stock `{ "quantity": n }`. Needs `ManageInventory` |
 | `POST` | `/api/products/{id}/ship` | Ship stock `{ "quantity": n }`. Needs `ManageInventory` |
+| `GET` | `/api/stock-movements?productId=&page=&pageSize=` | Stock ledger, newest first, with product SKU and name |
 | `GET` | `/health` | Health check (anonymous) |
 
 Errors are returned as RFC 9457 problem details: 404 not found, 409 conflict, 422 business-rule violation.
@@ -133,7 +168,7 @@ Errors are returned as RFC 9457 problem details: 404 not found, 409 conflict, 42
 ### Tests and migrations
 
 - `Warehouse.Domain.Tests`: business rules.
-- `Warehouse.Infrastructure.Tests`: tenant isolation at the database level (SQLite in memory).
+- `Warehouse.Infrastructure.Tests`: tenant isolation, the no-N+1 guarantee, paging, and the background job (SQLite in memory).
 - `Warehouse.Api.Tests`: the full HTTP pipeline (token → policy → tenant → data) through `WebApplicationFactory`, with tokens signed by a test key.
 
 ```bash
@@ -145,8 +180,8 @@ dotnet ef migrations add <Name> --project src/Warehouse.Infrastructure \
 ## Adding a feature
 
 1. **Domain**: add the entity and its rules. Implement `ITenantOwned` if it belongs to a tenant.
-2. **Application**: add a `record` for the input and a `…Handler` class per use case, plus a repository interface. Register the handlers in `DependencyInjection.cs`.
-3. **Infrastructure**: add an `IEntityTypeConfiguration`, the repository, and a migration.
+2. **Application**: add a `record` for the input and a `…Handler` class per use case, plus a repository interface. Register the handlers in `DependencyInjection.cs`. List queries take a `PageRequest`.
+3. **Infrastructure**: add an `IEntityTypeConfiguration`, the repository (reads: ordered `Select` + `ToPagedResultAsync`), and a migration.
 4. **Api**: map the endpoints in a route group with `.RequireTenant()`. Add `.RequireAuthorization(<policy>)` to endpoints that change data.
 
 ## Conventions
@@ -155,6 +190,8 @@ dotnet ef migrations add <Name> --project src/Warehouse.Infrastructure \
 - Nullable reference types are on, and warnings are errors. Code style is enforced on build (`.editorconfig`).
 - Entities protect their own invariants: private setters, factory methods, `DomainException` on invalid input.
 - Ids are `Guid.CreateVersion7()` (time-ordered, index-friendly). `TenantId` is strongly typed.
+- Time comes from `TimeProvider` (injected), never `DateTime.Now`, so it can be faked in tests. Stored times are UTC.
+- Enums are stored and returned as text (`"Receipt"`), not numbers.
 
 ## Natural next steps
 
