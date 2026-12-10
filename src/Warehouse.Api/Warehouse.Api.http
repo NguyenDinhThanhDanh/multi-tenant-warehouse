@@ -1,0 +1,36 @@
+@baseUrl = http://localhost:5080
+@tenant = contoso
+
+### Create a product for the current tenant
+# @name create
+POST {{baseUrl}}/api/products
+X-Tenant: {{tenant}}
+Content-Type: application/json
+
+{ "sku": "box-small", "name": "Small cardboard box" }
+
+### List the tenant's products
+GET {{baseUrl}}/api/products?page=1&pageSize=20
+X-Tenant: {{tenant}}
+
+### Get one product
+GET {{baseUrl}}/api/products/{{create.response.body.$.id}}
+X-Tenant: {{tenant}}
+
+### Receive stock
+POST {{baseUrl}}/api/products/{{create.response.body.$.id}}/receive
+X-Tenant: {{tenant}}
+Content-Type: application/json
+
+{ "quantity": 50 }
+
+### Ship stock
+POST {{baseUrl}}/api/products/{{create.response.body.$.id}}/ship
+X-Tenant: {{tenant}}
+Content-Type: application/json
+
+{ "quantity": 20 }
+
+### Another tenant cannot see it (404)
+GET {{baseUrl}}/api/products/{{create.response.body.$.id}}
+X-Tenant: fabrikam
