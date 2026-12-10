@@ -17,7 +17,7 @@ Api ──► Infrastructure ──► Application ──► Domain
 | `Warehouse.Domain` | Entities and business rules (`Tenant`, `Product`). No framework code. | nothing |
 | `Warehouse.Application` | Use cases (one handler per use case) and the abstractions they need (`IProductRepository`, `ITenantContext`, `IUnitOfWork`). | Domain |
 | `Warehouse.Infrastructure` | EF Core + PostgreSQL, repositories, tenant storage, **tenant isolation**. | Application |
-| `Warehouse.Api` | HTTP: endpoints, tenant resolution, error handling. The composition root. | Application, Infrastructure |
+| `Warehouse.Api` | HTTP: endpoints, authentication, tenant resolution, error handling. The composition root. | Application, Infrastructure |
 
 ## Multi-tenancy
 
@@ -26,10 +26,12 @@ It is the simplest model to run and keeps all scaling options open.
 
 How a request flows:
 
-1. `HeaderTenantResolver` reads the tenant identifier from the `X-Tenant` header (for example `contoso`).
-2. `TenantResolutionFilter` looks it up through `ITenantStore` (cached), and returns 400/404 if the tenant is missing, unknown or inactive.
-3. The tenant is stored in the scoped `TenantContext`.
-4. `WarehouseDbContext` enforces isolation for every entity that implements `ITenantOwned`:
+1. The user is authenticated from the bearer token (see [Authentication](#authentication-and-authorization)).
+2. `ClaimTenantResolver` reads the tenant identifier from the token's `tenant` claim (for example `contoso`).
+   The identity provider signs the token, so a caller cannot switch to another company.
+3. `TenantResolutionFilter` looks it up through `ITenantStore` (cached), and returns 403 if the claim is missing or the tenant is unknown or inactive.
+4. The tenant is stored in the scoped `TenantContext`.
+5. `WarehouseDbContext` enforces isolation for every entity that implements `ITenantOwned`:
    - **reads**: a named global query filter (`TenantFilter`) adds `WHERE "TenantId" = @currentTenant` to every query;
    - **writes**: `SaveChanges` refuses to insert, update or delete a row that belongs to another tenant;
    - **fail closed**: if no tenant was resolved, the query throws instead of returning every tenant's data.
@@ -38,6 +40,62 @@ As a result, application code and repositories **never pass a tenant id around**
 entity only has to implement `ITenantOwned`. `TenantIsolationTests` prove these guarantees.
 
 Endpoints opt in with `.RequireTenant()` on their route group. Health checks and OpenAPI stay tenant-agnostic.
+
+## Authentication and authorization
+
+The API is an **OAuth 2.0 resource server**: it validates JWT bearer tokens, but never issues them or stores users.
+That is exactly its role behind Keycloak, so today's setup carries over unchanged.
+
+- **Authentication**: `AddJwtBearer()` reads its settings from `Authentication:Schemes:Bearer` in configuration.
+- **Secure by default**: a fallback policy requires a signed-in user on every endpoint. `/health` and `/openapi` opt out with `AllowAnonymous()`.
+- **Authorization**: endpoints depend on **policies**, never on roles directly (`Security/Roles.cs`):
+
+  | Policy | Rule | Used by |
+  |---|---|---|
+  | (fallback) | signed-in user | reading products |
+  | `ManageInventory` | role `inventory-manager` | create product, receive and ship stock |
+
+- **Tenant**: comes from the claim named in `Tenancy:ClaimType` (default `tenant`).
+
+Responses: 401 when the token is missing or invalid, 403 when the user lacks the role or has no valid tenant.
+
+### Local development tokens
+
+Development uses `dotnet user-jwts`, which ships with the SDK. It signs tokens with a key kept in your user secrets
+and already matches `appsettings.Development.json`:
+
+```bash
+# Manager at Contoso
+dotnet user-jwts create --project src/Warehouse.Api --name alice --claim tenant=contoso --role inventory-manager --output token
+# Read-only user at Contoso
+dotnet user-jwts create --project src/Warehouse.Api --name bob --claim tenant=contoso --output token
+```
+
+Send the token as `Authorization: Bearer <token>`.
+
+### Switching to Keycloak
+
+1. In Keycloak, create a realm (for example `warehouse`) and a client for the API.
+   Add protocol mappers so the access token contains:
+   - an audience for the API;
+   - the user's tenant, as a `tenant` claim (for example from a user attribute or group);
+   - the user's roles (realm or client roles, such as `inventory-manager`).
+2. Replace the Bearer settings for that environment:
+
+   ```json
+   "Authentication": {
+     "Schemes": {
+       "Bearer": {
+         "Authority": "https://keycloak.example.com/realms/warehouse",
+         "ValidAudiences": [ "warehouse-api" ]
+       }
+     }
+   }
+   ```
+
+   Issuer and signing keys are then discovered from the realm's OpenID Connect metadata.
+3. Keycloak puts roles in a nested `realm_access.roles` claim by default. Either add a mapper that emits a flat `role`
+   claim, or add an `IClaimsTransformation` that copies those roles into role claims. No endpoint or policy changes.
 
 ## Getting started
 
@@ -50,10 +108,12 @@ dotnet run --project src/Warehouse.Api      # http://localhost:5080
 ```
 
 In Development the API applies migrations and seeds two tenants on startup: `contoso` and `fabrikam`.
-Try it with `src/Warehouse.Api/Warehouse.Api.http`, or open the OpenAPI document at `/openapi/v1.json`.
+Create a [development token](#local-development-tokens), then try the API with `src/Warehouse.Api/Warehouse.Api.http`.
+The OpenAPI document is at `/openapi/v1.json`.
 
 ```bash
-curl -X POST localhost:5080/api/products -H "X-Tenant: contoso" \
+TOKEN=$(dotnet user-jwts create --project src/Warehouse.Api --claim tenant=contoso --role inventory-manager --output token)
+curl -X POST localhost:5080/api/products -H "Authorization: Bearer $TOKEN" \
      -H "Content-Type: application/json" -d '{"sku":"box-small","name":"Small box"}'
 ```
 
@@ -61,16 +121,20 @@ curl -X POST localhost:5080/api/products -H "X-Tenant: contoso" \
 
 | Method | Route | |
 |---|---|---|
-| `POST` | `/api/products` | Create a product (SKU unique per tenant) |
+| `POST` | `/api/products` | Create a product (SKU unique per tenant). Needs `ManageInventory` |
 | `GET` | `/api/products?page=&pageSize=` | List products |
 | `GET` | `/api/products/{id}` | Get a product |
-| `POST` | `/api/products/{id}/receive` | Receive stock `{ "quantity": n }` |
-| `POST` | `/api/products/{id}/ship` | Ship stock `{ "quantity": n }` |
-| `GET` | `/health` | Health check (no tenant needed) |
+| `POST` | `/api/products/{id}/receive` | Receive stock `{ "quantity": n }`. Needs `ManageInventory` |
+| `POST` | `/api/products/{id}/ship` | Ship stock `{ "quantity": n }`. Needs `ManageInventory` |
+| `GET` | `/health` | Health check (anonymous) |
 
 Errors are returned as RFC 9457 problem details: 404 not found, 409 conflict, 422 business-rule violation.
 
 ### Tests and migrations
+
+- `Warehouse.Domain.Tests`: business rules.
+- `Warehouse.Infrastructure.Tests`: tenant isolation at the database level (SQLite in memory).
+- `Warehouse.Api.Tests`: the full HTTP pipeline (token → policy → tenant → data) through `WebApplicationFactory`, with tokens signed by a test key.
 
 ```bash
 dotnet test
@@ -83,7 +147,7 @@ dotnet ef migrations add <Name> --project src/Warehouse.Infrastructure \
 1. **Domain**: add the entity and its rules. Implement `ITenantOwned` if it belongs to a tenant.
 2. **Application**: add a `record` for the input and a `…Handler` class per use case, plus a repository interface. Register the handlers in `DependencyInjection.cs`.
 3. **Infrastructure**: add an `IEntityTypeConfiguration`, the repository, and a migration.
-4. **Api**: map the endpoints in a route group with `.RequireTenant()`.
+4. **Api**: map the endpoints in a route group with `.RequireTenant()`. Add `.RequireAuthorization(<policy>)` to endpoints that change data.
 
 ## Conventions
 
@@ -94,8 +158,9 @@ dotnet ef migrations add <Name> --project src/Warehouse.Infrastructure \
 
 ## Natural next steps
 
-- **Authentication**: resolve the tenant from a token claim instead of a header, so callers cannot choose any tenant.
 - **Optimistic concurrency** on stock changes (for example PostgreSQL `xmin`), so parallel shipments cannot oversell.
 - **Tenant administration** endpoints (onboarding, deactivation), outside the tenant-scoped group.
-- **Integration tests** through `WebApplicationFactory` with Testcontainers.
+- **Current user** (`ICurrentUser` in Application) once a use case needs it, for example for audit fields.
+- **Warehouse staff across tenants**: an operator role that may act for several tenants, if the business needs it.
+- **Integration tests against PostgreSQL** with Testcontainers.
 - **Database per tenant** for large customers: implement a connection string lookup per tenant. The `ITenantContext` seam stays the same.

@@ -6,6 +6,7 @@
     <Project Path="src/Warehouse.Api/Warehouse.Api.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Warehouse.Api.Tests/Warehouse.Api.Tests.csproj" />
     <Project Path="tests/Warehouse.Domain.Tests/Warehouse.Domain.Tests.csproj" />
     <Project Path="tests/Warehouse.Infrastructure.Tests/Warehouse.Infrastructure.Tests.csproj" />
   </Folder>
