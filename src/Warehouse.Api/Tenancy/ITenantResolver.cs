@@ -2,7 +2,7 @@ namespace Warehouse.Api.Tenancy;
 
 /// <summary>
 /// Reads the tenant identifier from an incoming request.
-/// Swap the implementation to move from a header to a subdomain or a token claim.
+/// The default implementation uses a token claim; swap it to support, for example, subdomains.
 /// </summary>
 public interface ITenantResolver
 {

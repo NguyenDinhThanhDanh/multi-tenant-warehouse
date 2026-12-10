@@ -1,7 +1,18 @@
 namespace Warehouse.Api.Tenancy;
 
-internal static class TenantEndpointExtensions
+internal static class TenancyExtensions
 {
+    extension(IServiceCollection services)
+    {
+        public IServiceCollection AddTenancy(IConfiguration configuration)
+        {
+            services.Configure<TenancyOptions>(configuration.GetSection(TenancyOptions.SectionName));
+            services.AddSingleton<ITenantResolver, ClaimTenantResolver>();
+
+            return services;
+        }
+    }
+
     extension(RouteGroupBuilder group)
     {
         /// <summary>

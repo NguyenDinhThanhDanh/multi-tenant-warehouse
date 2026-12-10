@@ -1,36 +1,44 @@
-@baseUrl = http://localhost:5080
-@tenant = contoso
+# Requests need a bearer token. Create one per user (the tenant comes from the token):
+#   dotnet user-jwts create --project src/Warehouse.Api --name alice --claim tenant=contoso --role inventory-manager --output token
+#   dotnet user-jwts create --project src/Warehouse.Api --name carol --claim tenant=fabrikam --output token
 
-### Create a product for the current tenant
+@baseUrl = http://localhost:5080
+@contosoManager = paste-alice-token-here
+@fabrikamUser = paste-carol-token-here
+
+### Create a product (needs the inventory-manager role)
 # @name create
 POST {{baseUrl}}/api/products
-X-Tenant: {{tenant}}
+Authorization: Bearer {{contosoManager}}
 Content-Type: application/json
 
 { "sku": "box-small", "name": "Small cardboard box" }
 
 ### List the tenant's products
 GET {{baseUrl}}/api/products?page=1&pageSize=20
-X-Tenant: {{tenant}}
+Authorization: Bearer {{contosoManager}}
 
 ### Get one product
 GET {{baseUrl}}/api/products/{{create.response.body.$.id}}
-X-Tenant: {{tenant}}
+Authorization: Bearer {{contosoManager}}
 
 ### Receive stock
 POST {{baseUrl}}/api/products/{{create.response.body.$.id}}/receive
-X-Tenant: {{tenant}}
+Authorization: Bearer {{contosoManager}}
 Content-Type: application/json
 
 { "quantity": 50 }
 
 ### Ship stock
 POST {{baseUrl}}/api/products/{{create.response.body.$.id}}/ship
-X-Tenant: {{tenant}}
+Authorization: Bearer {{contosoManager}}
 Content-Type: application/json
 
 { "quantity": 20 }
 
-### Another tenant cannot see it (404)
+### A user of another tenant cannot see it (404)
 GET {{baseUrl}}/api/products/{{create.response.body.$.id}}
-X-Tenant: fabrikam
+Authorization: Bearer {{fabrikamUser}}
+
+### No token (401)
+GET {{baseUrl}}/api/products

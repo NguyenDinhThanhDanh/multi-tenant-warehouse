@@ -1,5 +1,6 @@
 using Warehouse.Api.Endpoints;
 using Warehouse.Api.ErrorHandling;
+using Warehouse.Api.Security;
 using Warehouse.Api.Tenancy;
 using Warehouse.Application;
 using Warehouse.Infrastructure;
@@ -9,9 +10,10 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services
     .AddApplication()
-    .AddInfrastructure(builder.Configuration);
+    .AddInfrastructure(builder.Configuration)
+    .AddSecurity()
+    .AddTenancy(builder.Configuration);
 
-builder.Services.AddSingleton<ITenantResolver, HeaderTenantResolver>();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
@@ -21,14 +23,16 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseAuthentication();
+app.UseAuthorization();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
     await app.Services.InitializeDatabaseAsync();
 }
 
-app.MapHealthChecks("/health");
+app.MapHealthChecks("/health").AllowAnonymous();
 app.MapProductEndpoints();
 
 await app.RunAsync();

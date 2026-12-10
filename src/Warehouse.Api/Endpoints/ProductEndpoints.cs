@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http.HttpResults;
+using Warehouse.Api.Security;
 using Warehouse.Api.Tenancy;
 using Warehouse.Application.Common;
 using Warehouse.Application.Products;
@@ -17,11 +18,11 @@ internal static class ProductEndpoints
                 .WithTags("Products")
                 .RequireTenant();
 
-            products.MapPost("/", CreateAsync);
+            products.MapPost("/", CreateAsync).RequireAuthorization(Policies.ManageInventory);
             products.MapGet("/", ListAsync);
             products.MapGet("/{id:guid}", GetAsync).WithName(GetProductRoute);
-            products.MapPost("/{id:guid}/receive", ReceiveStockAsync);
-            products.MapPost("/{id:guid}/ship", ShipStockAsync);
+            products.MapPost("/{id:guid}/receive", ReceiveStockAsync).RequireAuthorization(Policies.ManageInventory);
+            products.MapPost("/{id:guid}/ship", ShipStockAsync).RequireAuthorization(Policies.ManageInventory);
 
             return app;
         }

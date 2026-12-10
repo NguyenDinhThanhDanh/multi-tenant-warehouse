@@ -4,7 +4,8 @@ using Warehouse.Infrastructure.Tenancy;
 namespace Warehouse.Api.Tenancy;
 
 /// <summary>
-/// Resolves the tenant before a tenant-scoped endpoint runs, and rejects the request when there is none.
+/// Resolves the tenant of the signed-in user before a tenant-scoped endpoint runs.
+/// Runs after authentication, so the user is known; a user without a valid tenant is forbidden.
 /// </summary>
 internal sealed class TenantResolutionFilter : IEndpointFilter
 {
@@ -16,10 +17,7 @@ internal sealed class TenantResolutionFilter : IEndpointFilter
         var identifier = services.GetRequiredService<ITenantResolver>().ResolveIdentifier(httpContext);
         if (identifier is null)
         {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "Tenant is required",
-                detail: "The request does not identify a tenant.");
+            return Forbidden("Your account is not assigned to a tenant.");
         }
 
         var tenant = await services.GetRequiredService<ITenantStore>()
@@ -27,14 +25,14 @@ internal sealed class TenantResolutionFilter : IEndpointFilter
 
         if (tenant is null)
         {
-            return TypedResults.Problem(
-                statusCode: StatusCodes.Status404NotFound,
-                title: "Tenant not found",
-                detail: $"There is no active tenant '{identifier}'.");
+            return Forbidden("Your tenant does not exist or is not active.");
         }
 
         services.GetRequiredService<TenantContext>().SetTenant(tenant.Id);
 
         return await next(context);
     }
+
+    private static IResult Forbidden(string detail) =>
+        TypedResults.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Forbidden", detail: detail);
 }
