@@ -20,6 +20,7 @@ public static class DependencyInjection
             var connectionString = configuration.GetConnectionString("Warehouse")
                 ?? throw new InvalidOperationException("Connection string 'Warehouse' is not configured.");
 
+            services.AddSingleton(TimeProvider.System);
             services.AddDbContext<WarehouseDbContext>(options => options.UseNpgsql(connectionString));
             services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<WarehouseDbContext>());
             services.AddScoped<IProductRepository, ProductRepository>();
