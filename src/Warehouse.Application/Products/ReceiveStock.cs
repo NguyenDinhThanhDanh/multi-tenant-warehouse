@@ -15,7 +15,7 @@ public sealed class ReceiveStockHandler(IProductRepository products, IUnitOfWork
         var product = await products.GetByIdAsync(command.ProductId, cancellationToken)
             ?? throw new NotFoundException(nameof(Product), command.ProductId);
 
-        product.ReceiveStock(command.Quantity);
+        product.ReceiveStock(command.Quantity, DateTimeOffset.UtcNow);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return ProductResponse.From(product);

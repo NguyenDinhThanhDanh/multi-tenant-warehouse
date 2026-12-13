@@ -15,7 +15,7 @@ public sealed class ShipStockHandler(IProductRepository products, IUnitOfWork un
         var product = await products.GetByIdAsync(command.ProductId, cancellationToken)
             ?? throw new NotFoundException(nameof(Product), command.ProductId);
 
-        product.ShipStock(command.Quantity);
+        product.ShipStock(command.Quantity, DateTimeOffset.UtcNow);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return ProductResponse.From(product);

@@ -12,7 +12,7 @@ public sealed class StockMovement : Entity<Guid>, ITenantOwned
         MovementType type,
         int quantity,
         int quantityAfter,
-        DateTimeOffset occurredAt)
+        DateTimeOffset occurredAtUtc)
     {
         Guard.Positive(quantity, nameof(Quantity));
         if (quantityAfter < 0)
@@ -29,7 +29,7 @@ public sealed class StockMovement : Entity<Guid>, ITenantOwned
             Type = type,
             Quantity = quantity,
             QuantityAfter = quantityAfter,
-            OccurredAt = occurredAt.ToUniversalTime(),
+            OccurredAt = occurredAtUtc.ToUniversalTime(),
         };
     }
 

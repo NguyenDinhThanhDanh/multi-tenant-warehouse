@@ -7,6 +7,7 @@ namespace Warehouse.Domain.Tests.Products;
 public sealed class ProductTests
 {
     private static readonly TenantId Tenant = TenantId.New();
+    private static readonly DateTimeOffset OccurredAt = DateTimeOffset.Parse("2026-12-13T21:00:00Z");
 
     [Fact]
     public void Create_normalizes_sku_and_starts_with_empty_stock()
@@ -30,19 +31,33 @@ public sealed class ProductTests
     {
         var product = Product.Create(Tenant, "BOX", "Box");
 
-        product.ReceiveStock(10);
-        product.ShipStock(4);
+        product.ReceiveStock(10, OccurredAt);
+        product.ShipStock(4, OccurredAt);
 
         Assert.Equal(6, product.QuantityOnHand);
+        Assert.Collection(
+            product.Movements,
+            movement =>
+            {
+                Assert.Equal(MovementType.Receipt, movement.Type);
+                Assert.Equal(10, movement.Quantity);
+                Assert.Equal(10, movement.QuantityAfter);
+            },
+            movement =>
+            {
+                Assert.Equal(MovementType.Shipment, movement.Type);
+                Assert.Equal(4, movement.Quantity);
+                Assert.Equal(6, movement.QuantityAfter);
+            });
     }
 
     [Fact]
     public void Shipping_more_than_on_hand_is_rejected_and_leaves_stock_unchanged()
     {
         var product = Product.Create(Tenant, "BOX", "Box");
-        product.ReceiveStock(3);
+        product.ReceiveStock(3, OccurredAt);
 
-        Assert.Throws<DomainException>(() => product.ShipStock(4));
+        Assert.Throws<DomainException>(() => product.ShipStock(4, OccurredAt));
         Assert.Equal(3, product.QuantityOnHand);
     }
 
@@ -53,7 +68,7 @@ public sealed class ProductTests
     {
         var product = Product.Create(Tenant, "BOX", "Box");
 
-        Assert.Throws<DomainException>(() => product.ReceiveStock(quantity));
-        Assert.Throws<DomainException>(() => product.ShipStock(quantity));
+        Assert.Throws<DomainException>(() => product.ReceiveStock(quantity, OccurredAt));
+        Assert.Throws<DomainException>(() => product.ShipStock(quantity, OccurredAt));
     }
 }
