@@ -24,6 +24,7 @@ public static class DependencyInjection
             services.AddDbContext<WarehouseDbContext>(options => options.UseNpgsql(connectionString));
             services.AddScoped<IUnitOfWork>(provider => provider.GetRequiredService<WarehouseDbContext>());
             services.AddScoped<IProductRepository, ProductRepository>();
+            services.AddScoped<IStockMovementRepository, StockMovementRepository>();
 
             services.AddMemoryCache();
             services.AddScoped<TenantContext>();

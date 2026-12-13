@@ -16,6 +16,9 @@ internal sealed class ProductRepository(WarehouseDbContext dbContext) : IProduct
     public Task<Product?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
         dbContext.Products.SingleOrDefaultAsync(product => product.Id == id, cancellationToken);
 
+    public Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default) =>
+        dbContext.Products.AnyAsync(product => product.Id == id, cancellationToken);
+
     public Task<bool> SkuExistsAsync(string sku, CancellationToken cancellationToken = default) =>
         dbContext.Products.AnyAsync(product => product.Sku == sku, cancellationToken);
 
