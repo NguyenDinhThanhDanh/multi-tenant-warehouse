@@ -26,6 +26,8 @@ public sealed class WarehouseDbContext(DbContextOptions<WarehouseDbContext> opti
 
     public DbSet<Product> Products => Set<Product>();
 
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+
     // Read on every query, so the filter always uses the tenant of the current scope.
     private TenantId CurrentTenantId => tenantContext.TenantId;
 
