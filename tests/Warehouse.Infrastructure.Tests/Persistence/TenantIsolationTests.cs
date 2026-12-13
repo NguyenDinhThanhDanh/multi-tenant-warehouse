@@ -15,6 +15,7 @@ public sealed class TenantIsolationTests : IAsyncLifetime
     private readonly SqliteConnection _connection = new("DataSource=:memory:");
     private readonly Tenant _contoso = Tenant.Create("contoso", "Contoso Ltd.");
     private readonly Tenant _fabrikam = Tenant.Create("fabrikam", "Fabrikam Inc.");
+    private static readonly DateTimeOffset MovementOccurredAt = DateTimeOffset.Parse("2026-12-13T21:00:00Z");
 
     public async ValueTask InitializeAsync()
     {
@@ -38,6 +39,20 @@ public sealed class TenantIsolationTests : IAsyncLifetime
         var skus = await dbContext.Products.Select(p => p.Sku).ToListAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(["BOX"], skus);
+    }
+
+    [Fact]
+    public async Task Queries_only_return_the_current_tenants_movements()
+    {
+        var contosoProduct = await AddProductAsync(_contoso, "BOX", receiptQuantity: 5);
+        await AddProductAsync(_fabrikam, "PALLET", receiptQuantity: 5);
+
+        await using var dbContext = CreateDbContext(_contoso);
+        var productIds = await dbContext.StockMovements
+            .Select(movement => movement.ProductId)
+            .ToListAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal([contosoProduct.Id], productIds);
     }
 
     [Fact]
@@ -83,10 +98,15 @@ public sealed class TenantIsolationTests : IAsyncLifetime
         Assert.Equal(1, await dbContext.Products.CountAsync(TestContext.Current.CancellationToken));
     }
 
-    private async Task<Product> AddProductAsync(Tenant tenant, string sku)
+    private async Task<Product> AddProductAsync(Tenant tenant, string sku, int? receiptQuantity = null)
     {
         await using var dbContext = CreateDbContext(tenant);
         var product = Product.Create(tenant.Id, sku, $"{sku} for {tenant.Name}");
+        if (receiptQuantity is { } quantity)
+        {
+            product.ReceiveStock(quantity, MovementOccurredAt);
+        }
+
         dbContext.Products.Add(product);
         await dbContext.SaveChangesAsync(TestContext.Current.CancellationToken);
         return product;

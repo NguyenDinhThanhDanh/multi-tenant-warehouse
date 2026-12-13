@@ -42,12 +42,16 @@ public sealed class ProductTests
                 Assert.Equal(MovementType.Receipt, movement.Type);
                 Assert.Equal(10, movement.Quantity);
                 Assert.Equal(10, movement.QuantityAfter);
+                Assert.Equal(OccurredAt, movement.OccurredAt);
+                Assert.Equal(product.TenantId, movement.TenantId);
             },
             movement =>
             {
                 Assert.Equal(MovementType.Shipment, movement.Type);
                 Assert.Equal(4, movement.Quantity);
                 Assert.Equal(6, movement.QuantityAfter);
+                Assert.Equal(OccurredAt, movement.OccurredAt);
+                Assert.Equal(product.TenantId, movement.TenantId);
             });
     }
 
@@ -59,6 +63,20 @@ public sealed class ProductTests
 
         Assert.Throws<DomainException>(() => product.ShipStock(4, OccurredAt));
         Assert.Equal(3, product.QuantityOnHand);
+        Assert.Single(product.Movements);
+    }
+
+    [Fact]
+    public void Movement_occurrence_is_normalized_to_utc()
+    {
+        var product = Product.Create(Tenant, "BOX", "Box");
+        var occurredAt = new DateTimeOffset(2026, 12, 13, 22, 0, 0, TimeSpan.FromHours(1));
+
+        product.ReceiveStock(1, occurredAt);
+
+        var movement = Assert.Single(product.Movements);
+        Assert.Equal(TimeSpan.Zero, movement.OccurredAt.Offset);
+        Assert.Equal(occurredAt, movement.OccurredAt);
     }
 
     [Theory]
