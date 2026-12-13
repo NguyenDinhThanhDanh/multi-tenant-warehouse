@@ -21,6 +21,7 @@ internal static class ProductEndpoints
             products.MapPost("/", CreateAsync).RequireAuthorization(Policies.ManageInventory);
             products.MapGet("/", ListAsync);
             products.MapGet("/{id:guid}", GetAsync).WithName(GetProductRoute);
+            products.MapGet("/{id:guid}/movements", ListStockMovementsAsync);
             products.MapPost("/{id:guid}/receive", ReceiveStockAsync).RequireAuthorization(Policies.ManageInventory);
             products.MapPost("/{id:guid}/ship", ShipStockAsync).RequireAuthorization(Policies.ManageInventory);
 
@@ -50,6 +51,15 @@ internal static class ProductEndpoints
         GetProductHandler handler,
         CancellationToken cancellationToken) =>
         TypedResults.Ok(await handler.HandleAsync(new GetProductQuery(id), cancellationToken));
+
+    private static async Task<Ok<PagedResult<StockMovementResponse>>> ListStockMovementsAsync(
+        Guid id,
+        ListStockMovementsHandler handler,
+        CancellationToken cancellationToken,
+        int page = 1,
+        int pageSize = PageRequest.DefaultPageSize) =>
+        TypedResults.Ok(await handler.HandleAsync(
+            new ListStockMovementsQuery(id, new PageRequest(page, pageSize)), cancellationToken));
 
     private static async Task<Ok<ProductResponse>> ReceiveStockAsync(
         Guid id,
