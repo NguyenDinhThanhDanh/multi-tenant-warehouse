@@ -20,6 +20,20 @@ public sealed class ProductTests
         Assert.Equal(0, product.QuantityOnHand);
     }
 
+    [Fact]
+    public void Every_stock_change_bumps_the_version_but_a_refused_one_does_not()
+    {
+        var product = Product.Create(Tenant, "BOX", "Box");
+        Assert.Equal(0, product.Version);
+
+        product.ReceiveStock(5, OccurredAt);
+        product.ShipStock(2, OccurredAt);
+        Assert.Equal(2, product.Version);
+
+        Assert.Throws<DomainException>(() => product.ShipStock(10, OccurredAt));
+        Assert.Equal(2, product.Version);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("   ")]

@@ -25,6 +25,12 @@ public sealed class Product : Entity<Guid>, ITenantOwned
     public int QuantityOnHand { get; private set; }
 
     /// <summary>
+    /// Goes up by one on every stock change. The database only accepts a save if the row still has the version
+    /// this product was loaded with, so two requests that read the same stock cannot both write it.
+    /// </summary>
+    public int Version { get; private set; }
+
+    /// <summary>
     /// Movements added to this product in the current request.
     /// This collection is not a complete history; it is not loaded by the repository.
     /// </summary>
@@ -42,6 +48,7 @@ public sealed class Product : Entity<Guid>, ITenantOwned
     {
         var acceptedQuantity = Guard.Positive(quantity, "Quantity");
         QuantityOnHand += acceptedQuantity;
+        Version++;
         _movements.Add(StockMovement.Create(
             this,
             MovementType.Receipt,
@@ -61,6 +68,7 @@ public sealed class Product : Entity<Guid>, ITenantOwned
         }
 
         QuantityOnHand -= acceptedQuantity;
+        Version++;
         _movements.Add(StockMovement.Create(
             this,
             MovementType.Shipment,
