@@ -20,6 +20,7 @@ internal sealed class GlobalExceptionHandler(
         {
             NotFoundException => (StatusCodes.Status404NotFound, "Resource not found"),
             ConflictException => (StatusCodes.Status409Conflict, "Conflict"),
+            ConcurrencyConflictException => (StatusCodes.Status409Conflict, "Changed by another request"),
             DomainException => (StatusCodes.Status422UnprocessableEntity, "Business rule violated"),
             _ => (StatusCodes.Status500InternalServerError, "An unexpected error occurred"),
         };
