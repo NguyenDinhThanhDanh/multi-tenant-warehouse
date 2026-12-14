@@ -11,16 +11,19 @@ public sealed class ReceiveStockHandler(
     IUnitOfWork unitOfWork,
     TimeProvider clock)
 {
-    public async Task<ProductResponse> HandleAsync(
+    /// <remarks>If another request changed the stock first, the whole attempt runs again on fresh data.</remarks>
+    public Task<ProductResponse> HandleAsync(
         ReceiveStockCommand command,
-        CancellationToken cancellationToken = default)
-    {
-        var product = await products.GetByIdAsync(command.ProductId, cancellationToken)
-            ?? throw new NotFoundException(nameof(Product), command.ProductId);
+        CancellationToken cancellationToken = default) =>
+        ConcurrencyRetry.ExecuteAsync(
+            unitOfWork,
+            async ct =>
+            {
+                var product = await products.GetByIdAsync(command.ProductId, ct)
+                    ?? throw new NotFoundException(nameof(Product), command.ProductId);
 
-        product.ReceiveStock(command.Quantity, clock.GetUtcNow());
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return ProductResponse.From(product);
-    }
+                product.ReceiveStock(command.Quantity, clock.GetUtcNow());
+                return ProductResponse.From(product);
+            },
+            cancellationToken);
 }

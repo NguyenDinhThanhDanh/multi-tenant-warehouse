@@ -11,16 +11,22 @@ public sealed class ShipStockHandler(
     IUnitOfWork unitOfWork,
     TimeProvider clock)
 {
-    public async Task<ProductResponse> HandleAsync(
+    /// <remarks>
+    /// If another request changed the stock first, the whole attempt runs again on fresh data.
+    /// That includes the "enough stock?" check: a shipment that no longer fits fails with a 422.
+    /// </remarks>
+    public Task<ProductResponse> HandleAsync(
         ShipStockCommand command,
-        CancellationToken cancellationToken = default)
-    {
-        var product = await products.GetByIdAsync(command.ProductId, cancellationToken)
-            ?? throw new NotFoundException(nameof(Product), command.ProductId);
+        CancellationToken cancellationToken = default) =>
+        ConcurrencyRetry.ExecuteAsync(
+            unitOfWork,
+            async ct =>
+            {
+                var product = await products.GetByIdAsync(command.ProductId, ct)
+                    ?? throw new NotFoundException(nameof(Product), command.ProductId);
 
-        product.ShipStock(command.Quantity, clock.GetUtcNow());
-        await unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return ProductResponse.From(product);
-    }
+                product.ShipStock(command.Quantity, clock.GetUtcNow());
+                return ProductResponse.From(product);
+            },
+            cancellationToken);
 }
