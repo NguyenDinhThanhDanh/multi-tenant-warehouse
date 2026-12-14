@@ -59,6 +59,13 @@ projection makes EF Core emit one SQL `JOIN`, so a page costs one query instead 
 (`items`, `page`, `pageSize`, `totalCount`, `totalPages`). One helper, `ToPagedResultAsync`, runs it everywhere.
 Lists are always ordered by a unique key (`Sku`, or `OccurredAt` then `Id`), so rows never repeat or vanish between pages.
 
+**Concurrency.** Two shipments of 4 on a stock of 5 must not both succeed. `Product.Version` goes up on every stock
+change and is an EF Core concurrency token, so an `UPDATE` only applies if the row still has the version it was read
+with. The second writer gets a `ConcurrencyConflictException`; nothing of its change is saved, and the context forgets
+its stale entities. `ConcurrencyRetry` then runs the receive or ship use case again on fresh data, up to 3 attempts:
+the retried shipment re-checks the stock and fails with a 422 if it no longer fits. A conflict that survives all
+attempts returns 409. `ConcurrencyTests` reproduces the race with two contexts.
+
 ## Background jobs
 
 `LowStockMonitor` (a `BackgroundService`) runs on a `PeriodicTimer` and reports products at or below a threshold, for every active tenant.
@@ -166,11 +173,13 @@ curl -X POST localhost:5080/api/products -H "Authorization: Bearer $TOKEN" \
 | `GET` | `/api/stock-movements?page=&pageSize=` | The tenant's whole ledger, newest first, with product SKU and name |
 | `GET` | `/health` | Health check (anonymous) |
 
-Errors are returned as RFC 9457 problem details: 404 not found, 409 conflict, 422 business-rule violation.
+Errors are returned as RFC 9457 problem details: 404 not found, 409 conflict (duplicate SKU, or a concurrent change
+that kept winning), 422 business-rule violation.
 
 ### Tests and migrations
 
 - `Warehouse.Domain.Tests`: business rules.
+- `Warehouse.Application.Tests`: use-case logic with fakes, such as retrying after a concurrency conflict.
 - `Warehouse.Infrastructure.Tests`: tenant isolation, the no-N+1 guarantee, paging, and the background job (SQLite in memory).
   SQLite can't sort `DateTimeOffset`, so the tests store it as a number (`SqliteModelCustomizer`); PostgreSQL needs nothing.
 - `Warehouse.Api.Tests`: the full HTTP pipeline (token → policy → tenant → data) through `WebApplicationFactory`, with tokens signed by a test key.
@@ -200,7 +209,6 @@ dotnet ef migrations add <Name> --project src/Warehouse.Infrastructure \
 
 ## Natural next steps
 
-- **Optimistic concurrency** on stock changes (for example PostgreSQL `xmin`), so parallel shipments cannot oversell.
 - **Tenant administration** endpoints (onboarding, deactivation), outside the tenant-scoped group.
 - **Current user** (`ICurrentUser` in Application) once a use case needs it, for example for audit fields.
 - **Warehouse staff across tenants**: an operator role that may act for several tenants, if the business needs it.
