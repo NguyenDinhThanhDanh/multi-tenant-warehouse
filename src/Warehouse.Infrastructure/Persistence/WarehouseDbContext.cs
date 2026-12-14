@@ -34,15 +34,31 @@ public sealed class WarehouseDbContext(DbContextOptions<WarehouseDbContext> opti
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         EnsureChangesBelongToCurrentTenant();
-        return base.SaveChanges(acceptAllChangesOnSuccess);
+
+        try
+        {
+            return base.SaveChanges(acceptAllChangesOnSuccess);
+        }
+        catch (DbUpdateConcurrencyException exception)
+        {
+            throw ToConcurrencyConflict(exception);
+        }
     }
 
-    public override Task<int> SaveChangesAsync(
+    public override async Task<int> SaveChangesAsync(
         bool acceptAllChangesOnSuccess,
         CancellationToken cancellationToken = default)
     {
         EnsureChangesBelongToCurrentTenant();
-        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+
+        try
+        {
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException exception)
+        {
+            throw ToConcurrencyConflict(exception);
+        }
     }
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder) =>
@@ -73,6 +89,17 @@ public sealed class WarehouseDbContext(DbContextOptions<WarehouseDbContext> opti
         where TEntity : class, ITenantOwned =>
         modelBuilder.Entity<TEntity>()
             .HasQueryFilter(TenantFilter, entity => entity.TenantId == CurrentTenantId);
+
+    /// <summary>
+    /// Another request saved the same row first, so nothing was written. The tracked entities hold stale values:
+    /// forget them all, so a retry in this same scope reloads fresh rows instead of getting the stale copies back.
+    /// </summary>
+    private ConcurrencyConflictException ToConcurrencyConflict(DbUpdateConcurrencyException exception)
+    {
+        ChangeTracker.Clear();
+        return new ConcurrencyConflictException(
+            "The data was changed by another request at the same time. Please try again.", exception);
+    }
 
     private void EnsureChangesBelongToCurrentTenant()
     {

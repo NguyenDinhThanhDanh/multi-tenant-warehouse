@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Warehouse.Application.Common;
 using Warehouse.Domain.Products;
 using Warehouse.Infrastructure.Tests.Support;
 
@@ -35,7 +36,13 @@ public sealed class ConcurrencyTests : IAsyncLifetime
         secondCopy.ShipStock(4, Now);
 
         await first.SaveChangesAsync(Ct);
-        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => second.SaveChangesAsync(Ct));
+        await Assert.ThrowsAsync<ConcurrencyConflictException>(() => second.SaveChangesAsync(Ct));
+
+        // The loser forgot its stale copy, so the same context can reload fresh data and retry.
+        Assert.Empty(second.ChangeTracker.Entries());
+        var reloaded = await second.Products.SingleAsync(p => p.Id == productId, Ct);
+        Assert.NotSame(secondCopy, reloaded); // Without Clear(), EF would hand back the stale tracked instance.
+        Assert.Equal(1, reloaded.QuantityOnHand);
 
         // The database holds the first shipment only: 5 - 4 = 1, and one shipment in the ledger.
         await using var check = _database.CreateDbContext(_database.Contoso);
