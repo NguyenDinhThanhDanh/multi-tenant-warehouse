@@ -1,6 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
 using Warehouse.Application.Products;
-using Warehouse.Application.StockMovements;
 
 namespace Warehouse.Application;
 
@@ -14,10 +13,11 @@ public static class DependencyInjection
             services.AddScoped<CreateProductHandler>();
             services.AddScoped<GetProductHandler>();
             services.AddScoped<ListProductsHandler>();
+            services.AddScoped<ListStockMovementsHandler>();
+            services.AddScoped<ListAllStockMovementsHandler>();
             services.AddScoped<ReceiveStockHandler>();
             services.AddScoped<ShipStockHandler>();
             services.AddScoped<GetLowStockProductsHandler>();
-            services.AddScoped<ListStockMovementsHandler>();
 
             return services;
         }

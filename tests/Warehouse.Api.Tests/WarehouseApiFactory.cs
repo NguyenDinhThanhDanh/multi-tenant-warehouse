@@ -13,6 +13,7 @@ using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Warehouse.Domain.Tenants;
 using Warehouse.Infrastructure.Persistence;
+using Warehouse.Infrastructure.Tests.Support;
 
 namespace Warehouse.Api.Tests;
 
@@ -83,7 +84,9 @@ public sealed class WarehouseApiFactory : WebApplicationFactory<Program>, IAsync
         {
             services.RemoveAll<DbContextOptions<WarehouseDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<WarehouseDbContext>>();
-            services.AddDbContext<WarehouseDbContext>(options => options.UseSqlite(_connection));
+            services.AddDbContext<WarehouseDbContext>(options => options
+                .UseSqlite(_connection)
+                .ReplaceService<IModelCustomizer, SqliteModelCustomizer>());
 
             services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
             {

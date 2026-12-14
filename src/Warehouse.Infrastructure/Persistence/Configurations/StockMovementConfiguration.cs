@@ -15,14 +15,24 @@ internal sealed class StockMovementConfiguration : IEntityTypeConfiguration<Stoc
         builder.Property(movement => movement.Id).ValueGeneratedNever();
 
         builder.HasOne(movement => movement.Product)
-            .WithMany()
+            .WithMany(product => product.Movements)
             .HasForeignKey(movement => movement.ProductId)
             .OnDelete(DeleteBehavior.Restrict);
 
         // Stored as text ("Receipt"/"Shipment") so the table is readable without the code.
-        builder.Property(movement => movement.Type).HasConversion<string>().HasMaxLength(16);
+        builder.Property(movement => movement.Type)
+            .HasConversion<string>()
+            .HasMaxLength(16);
 
-        // Serves the ledger query: filter by tenant, newest first.
-        builder.HasIndex(movement => new { movement.TenantId, movement.OccurredAtUtc });
+        // Serves one product's ledger: GET /api/products/{id}/movements.
+        builder.HasIndex(movement => new
+        {
+            movement.TenantId,
+            movement.ProductId,
+            movement.OccurredAt,
+        });
+
+        // Serves the whole tenant's ledger, newest first: GET /api/stock-movements.
+        builder.HasIndex(movement => new { movement.TenantId, movement.OccurredAt });
     }
 }

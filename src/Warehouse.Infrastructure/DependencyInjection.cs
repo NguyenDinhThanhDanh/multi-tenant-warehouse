@@ -3,7 +3,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Warehouse.Application.Common;
 using Warehouse.Application.Products;
-using Warehouse.Application.StockMovements;
 using Warehouse.Application.Tenancy;
 using Warehouse.Infrastructure.BackgroundJobs;
 using Warehouse.Infrastructure.Persistence;

@@ -36,6 +36,14 @@ Content-Type: application/json
 
 { "quantity": 20 }
 
+### One product's ledger, newest first
+GET {{baseUrl}}/api/products/{{create.response.body.$.id}}/movements
+Authorization: Bearer {{contosoManager}}
+
+### The tenant's whole ledger
+GET {{baseUrl}}/api/stock-movements?page=1&pageSize=20
+Authorization: Bearer {{contosoManager}}
+
 ### A user of another tenant cannot see it (404)
 GET {{baseUrl}}/api/products/{{create.response.body.$.id}}
 Authorization: Bearer {{fabrikamUser}}

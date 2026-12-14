@@ -1,6 +1,6 @@
 namespace Warehouse.Domain.Products;
 
-public enum StockMovementType
+public enum MovementType
 {
     Receipt,
     Shipment,

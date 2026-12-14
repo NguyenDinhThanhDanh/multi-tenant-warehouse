@@ -22,6 +22,7 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
 
         builder.Property(product => product.Sku).HasMaxLength(Product.SkuMaxLength);
         builder.Property(product => product.Name).HasMaxLength(Product.NameMaxLength);
+        builder.Navigation(product => product.Movements).HasField("_movements");
 
         // SKUs are unique per tenant, not globally: two companies may both stock "ABC-1".
         builder.HasIndex(product => new { product.TenantId, product.Sku }).IsUnique();

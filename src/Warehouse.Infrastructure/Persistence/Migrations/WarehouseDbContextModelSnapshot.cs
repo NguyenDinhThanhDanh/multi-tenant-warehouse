@@ -59,7 +59,7 @@ namespace Warehouse.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid");
 
-                    b.Property<DateTime>("OccurredAtUtc")
+                    b.Property<DateTimeOffset>("OccurredAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid>("ProductId")
@@ -83,7 +83,9 @@ namespace Warehouse.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ProductId");
 
-                    b.HasIndex("TenantId", "OccurredAtUtc");
+                    b.HasIndex("TenantId", "OccurredAt");
+
+                    b.HasIndex("TenantId", "ProductId", "OccurredAt");
 
                     b.ToTable("StockMovements", null, t =>
                         {
@@ -129,12 +131,17 @@ namespace Warehouse.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Warehouse.Domain.Products.StockMovement", b =>
                 {
                     b.HasOne("Warehouse.Domain.Products.Product", "Product")
-                        .WithMany()
+                        .WithMany("Movements")
                         .HasForeignKey("ProductId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("Warehouse.Domain.Products.Product", b =>
+                {
+                    b.Navigation("Movements");
                 });
 #pragma warning restore 612, 618
         }

@@ -12,6 +12,10 @@
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Shared with the Infrastructure tests: lets SQLite sort DateTimeOffset values. -->
+    <Compile Include="..\Warehouse.Infrastructure.Tests\Support\SqliteModelCustomizer.cs" Link="Support\SqliteModelCustomizer.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

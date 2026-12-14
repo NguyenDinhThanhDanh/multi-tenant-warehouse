@@ -21,7 +21,7 @@ namespace Warehouse.Infrastructure.Persistence.Migrations
                     Type = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
                     Quantity = table.Column<int>(type: "integer", nullable: false),
                     QuantityAfter = table.Column<int>(type: "integer", nullable: false),
-                    OccurredAtUtc = table.Column<DateTime>(type: "timestamp with time zone", nullable: false)
+                    OccurredAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
                 {
@@ -41,9 +41,9 @@ namespace Warehouse.Infrastructure.Persistence.Migrations
                 column: "ProductId");
 
             migrationBuilder.CreateIndex(
-                name: "IX_StockMovements_TenantId_OccurredAtUtc",
+                name: "IX_StockMovements_TenantId_ProductId_OccurredAt",
                 table: "StockMovements",
-                columns: new[] { "TenantId", "OccurredAtUtc" });
+                columns: new[] { "TenantId", "ProductId", "OccurredAt" });
         }
 
         /// <inheritdoc />

@@ -4,7 +4,6 @@ using Warehouse.Api.Endpoints;
 using Warehouse.Api.Security;
 using Warehouse.Application.Common;
 using Warehouse.Application.Products;
-using Warehouse.Application.StockMovements;
 
 namespace Warehouse.Api.Tests;
 
@@ -78,14 +77,20 @@ public sealed class SecurityTests(WarehouseApiFactory api) : IClassFixture<Wareh
         await contoso.PostAsJsonAsync($"/api/products/{product!.Id}/receive", new StockQuantityRequest(8), Ct);
         await contoso.PostAsJsonAsync($"/api/products/{product.Id}/ship", new StockQuantityRequest(3), Ct);
 
-        var contosoLedger = await contoso.GetStringAsync($"/api/stock-movements?productId={product.Id}", Ct);
-        var fabrikamLedger = await fabrikam.GetFromJsonAsync<PagedResult<StockMovementResponse>>(
-            $"/api/stock-movements?productId={product.Id}", Ct);
+        var contosoLedger = await contoso.GetStringAsync($"/api/products/{product.Id}/movements", Ct);
+        var contosoWholeLedger = await contoso.GetStringAsync("/api/stock-movements", Ct);
+        var fabrikamProductLedger = await fabrikam.GetAsync($"/api/products/{product.Id}/movements", Ct);
+        var fabrikamWholeLedger = await fabrikam.GetFromJsonAsync<PagedResult<StockMovementResponse>>(
+            "/api/stock-movements", Ct);
 
         // Newest first, enum as text, product details included.
         Assert.Matches("\"type\":\"Shipment\".*\"quantityAfter\":5.*\"type\":\"Receipt\".*\"quantityAfter\":8", contosoLedger);
         Assert.Contains(product.Sku, contosoLedger, StringComparison.Ordinal);
-        Assert.Empty(fabrikamLedger!.Items);
+        Assert.Contains(product.Id.ToString(), contosoWholeLedger, StringComparison.Ordinal);
+
+        // For another tenant the product does not exist, and its movements never show up in their ledger.
+        Assert.Equal(HttpStatusCode.NotFound, fabrikamProductLedger.StatusCode);
+        Assert.DoesNotContain(fabrikamWholeLedger!.Items, movement => movement.ProductId == product.Id);
     }
 
     private static CreateProductRequest NewProduct() => new($"SKU-{Guid.NewGuid():N}"[..20], "Test product");

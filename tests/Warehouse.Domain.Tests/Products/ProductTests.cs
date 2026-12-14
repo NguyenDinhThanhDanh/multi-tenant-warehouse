@@ -7,7 +7,7 @@ namespace Warehouse.Domain.Tests.Products;
 public sealed class ProductTests
 {
     private static readonly TenantId Tenant = TenantId.New();
-    private static readonly DateTime Now = new(2026, 12, 10, 9, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTimeOffset OccurredAt = DateTimeOffset.Parse("2026-12-13T21:00:00Z");
 
     [Fact]
     public void Create_normalizes_sku_and_starts_with_empty_stock()
@@ -27,32 +27,56 @@ public sealed class ProductTests
         Assert.Throws<DomainException>(() => Product.Create(Tenant, sku, "Small box"));
 
     [Fact]
-    public void Every_stock_change_produces_a_matching_ledger_entry()
+    public void Receiving_then_shipping_updates_quantity_on_hand()
     {
         var product = Product.Create(Tenant, "BOX", "Box");
 
-        var receipt = product.ReceiveStock(10, Now);
-        var shipment = product.ShipStock(4, Now.AddMinutes(5));
+        product.ReceiveStock(10, OccurredAt);
+        product.ShipStock(4, OccurredAt);
 
         Assert.Equal(6, product.QuantityOnHand);
-
-        Assert.Equal((StockMovementType.Receipt, 10, 10), (receipt.Type, receipt.Quantity, receipt.QuantityAfter));
-        Assert.Equal((StockMovementType.Shipment, 4, 6), (shipment.Type, shipment.Quantity, shipment.QuantityAfter));
-        Assert.All([receipt, shipment], movement =>
-        {
-            Assert.Equal(product.Id, movement.ProductId);
-            Assert.Equal(Tenant, movement.TenantId);
-        });
+        Assert.Collection(
+            product.Movements,
+            movement =>
+            {
+                Assert.Equal(MovementType.Receipt, movement.Type);
+                Assert.Equal(10, movement.Quantity);
+                Assert.Equal(10, movement.QuantityAfter);
+                Assert.Equal(OccurredAt, movement.OccurredAt);
+                Assert.Equal(product.TenantId, movement.TenantId);
+            },
+            movement =>
+            {
+                Assert.Equal(MovementType.Shipment, movement.Type);
+                Assert.Equal(4, movement.Quantity);
+                Assert.Equal(6, movement.QuantityAfter);
+                Assert.Equal(OccurredAt, movement.OccurredAt);
+                Assert.Equal(product.TenantId, movement.TenantId);
+            });
     }
 
     [Fact]
     public void Shipping_more_than_on_hand_is_rejected_and_leaves_stock_unchanged()
     {
         var product = Product.Create(Tenant, "BOX", "Box");
-        product.ReceiveStock(3, Now);
+        product.ReceiveStock(3, OccurredAt);
 
-        Assert.Throws<DomainException>(() => product.ShipStock(4, Now));
+        Assert.Throws<DomainException>(() => product.ShipStock(4, OccurredAt));
         Assert.Equal(3, product.QuantityOnHand);
+        Assert.Single(product.Movements);
+    }
+
+    [Fact]
+    public void Movement_occurrence_is_normalized_to_utc()
+    {
+        var product = Product.Create(Tenant, "BOX", "Box");
+        var occurredAt = new DateTimeOffset(2026, 12, 13, 22, 0, 0, TimeSpan.FromHours(1));
+
+        product.ReceiveStock(1, occurredAt);
+
+        var movement = Assert.Single(product.Movements);
+        Assert.Equal(TimeSpan.Zero, movement.OccurredAt.Offset);
+        Assert.Equal(occurredAt, movement.OccurredAt);
     }
 
     [Theory]
@@ -62,15 +86,7 @@ public sealed class ProductTests
     {
         var product = Product.Create(Tenant, "BOX", "Box");
 
-        Assert.Throws<DomainException>(() => product.ReceiveStock(quantity, Now));
-        Assert.Throws<DomainException>(() => product.ShipStock(quantity, Now));
-    }
-
-    [Fact]
-    public void Movement_times_must_be_utc()
-    {
-        var product = Product.Create(Tenant, "BOX", "Box");
-
-        Assert.Throws<ArgumentException>(() => product.ReceiveStock(1, DateTime.Now));
+        Assert.Throws<DomainException>(() => product.ReceiveStock(quantity, OccurredAt));
+        Assert.Throws<DomainException>(() => product.ShipStock(quantity, OccurredAt));
     }
 }

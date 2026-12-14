@@ -70,7 +70,7 @@ public sealed class LowStockMonitorTests : IAsyncLifetime
         var product = Product.Create(tenant.Id, sku, sku);
         if (quantity > 0)
         {
-            dbContext.StockMovements.Add(product.ReceiveStock(quantity, DateTime.UtcNow));
+            product.ReceiveStock(quantity, DateTimeOffset.UtcNow);
         }
 
         dbContext.Products.Add(product);

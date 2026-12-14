@@ -11,6 +11,8 @@ public sealed class Product : Entity<Guid>, ITenantOwned
     public const int SkuMaxLength = 64;
     public const int NameMaxLength = 200;
 
+    private readonly List<StockMovement> _movements = [];
+
     private Product() { } // Used by EF Core.
 
     public TenantId TenantId { get; private init; }
@@ -22,6 +24,12 @@ public sealed class Product : Entity<Guid>, ITenantOwned
 
     public int QuantityOnHand { get; private set; }
 
+    /// <summary>
+    /// Movements added to this product in the current request.
+    /// This collection is not a complete history; it is not loaded by the repository.
+    /// </summary>
+    public IReadOnlyCollection<StockMovement> Movements => _movements;
+
     public static Product Create(TenantId tenantId, string sku, string name) => new()
     {
         Id = Guid.CreateVersion7(),
@@ -30,25 +38,34 @@ public sealed class Product : Entity<Guid>, ITenantOwned
         Name = Guard.NotEmpty(name, NameMaxLength, nameof(Name)),
     };
 
-    /// <returns>The ledger entry for this receipt, to be saved with the product.</returns>
-    public StockMovement ReceiveStock(int quantity, DateTime occurredAtUtc)
+    public void ReceiveStock(int quantity, DateTimeOffset occurredAtUtc)
     {
-        QuantityOnHand += Guard.Positive(quantity, "Quantity");
-        return new StockMovement(this, StockMovementType.Receipt, quantity, occurredAtUtc);
+        var acceptedQuantity = Guard.Positive(quantity, "Quantity");
+        QuantityOnHand += acceptedQuantity;
+        _movements.Add(StockMovement.Create(
+            this,
+            MovementType.Receipt,
+            acceptedQuantity,
+            QuantityOnHand,
+            occurredAtUtc));
     }
 
-    /// <returns>The ledger entry for this shipment, to be saved with the product.</returns>
-    public StockMovement ShipStock(int quantity, DateTime occurredAtUtc)
+    public void ShipStock(int quantity, DateTimeOffset occurredAtUtc)
     {
-        Guard.Positive(quantity, "Quantity");
+        var acceptedQuantity = Guard.Positive(quantity, "Quantity");
 
-        if (quantity > QuantityOnHand)
+        if (acceptedQuantity > QuantityOnHand)
         {
             throw new DomainException(
-                $"Cannot ship {quantity} unit(s) of '{Sku}': only {QuantityOnHand} on hand.");
+                $"Cannot ship {acceptedQuantity} unit(s) of '{Sku}': only {QuantityOnHand} on hand.");
         }
 
-        QuantityOnHand -= quantity;
-        return new StockMovement(this, StockMovementType.Shipment, quantity, occurredAtUtc);
+        QuantityOnHand -= acceptedQuantity;
+        _movements.Add(StockMovement.Create(
+            this,
+            MovementType.Shipment,
+            acceptedQuantity,
+            QuantityOnHand,
+            occurredAtUtc));
     }
 }

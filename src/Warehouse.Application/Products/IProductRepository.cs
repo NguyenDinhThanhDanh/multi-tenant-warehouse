@@ -12,6 +12,8 @@ public interface IProductRepository
 {
     Task<Product?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
 
+    Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default);
+
     Task<bool> SkuExistsAsync(string sku, CancellationToken cancellationToken = default);
 
     void Add(Product product);

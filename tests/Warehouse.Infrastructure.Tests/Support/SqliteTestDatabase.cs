@@ -42,6 +42,7 @@ internal sealed class SqliteTestDatabase : IAsyncDisposable
 
         var options = new DbContextOptionsBuilder<WarehouseDbContext>()
             .UseSqlite(_connection)
+            .ReplaceService<IModelCustomizer, SqliteModelCustomizer>()
             .AddInterceptors(interceptors)
             .Options;
 
@@ -53,7 +54,9 @@ internal sealed class SqliteTestDatabase : IAsyncDisposable
     {
         services.RemoveAll<DbContextOptions<WarehouseDbContext>>();
         services.RemoveAll<IDbContextOptionsConfiguration<WarehouseDbContext>>();
-        services.AddDbContext<WarehouseDbContext>(options => options.UseSqlite(_connection));
+        services.AddDbContext<WarehouseDbContext>(options => options
+            .UseSqlite(_connection)
+            .ReplaceService<IModelCustomizer, SqliteModelCustomizer>());
     }
 
     public ValueTask DisposeAsync() => _connection.DisposeAsync();

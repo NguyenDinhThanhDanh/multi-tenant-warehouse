@@ -46,7 +46,9 @@ Endpoints opt in with `.RequireTenant()` on their route group. Health checks and
 **Writes go through entities; reads project straight to DTOs.**
 
 - **Commands** load the entity, call its methods (which enforce the rules), and save once. Receiving or shipping stock
-  also returns a `StockMovement` ledger entry, saved in the same transaction, so stock and ledger can't disagree.
+  also adds a `StockMovement` to `Product.Movements`; EF Core saves it in the same transaction as the stock change,
+  so stock and ledger can't disagree. `Movements` only holds what was added since the product was loaded, never the
+  whole history: the ledger is read through its own queries.
 - **Queries** use `Select(...)` into response records: the database returns only the needed columns, and nothing is tracked.
 
 **No N+1.** The ledger shows each movement with its product's SKU and name. Reading `movement.Product.Sku` inside the
@@ -55,7 +57,7 @@ projection makes EF Core emit one SQL `JOIN`, so a page costs one query instead 
 
 **Pagination.** Every list takes a `PageRequest` (page from 1, size capped at 100) and returns `PagedResult<T>`
 (`items`, `page`, `pageSize`, `totalCount`, `totalPages`). One helper, `ToPagedResultAsync`, runs it everywhere.
-Lists are always ordered by a unique key (`Sku`, or `OccurredAtUtc` then `Id`), so rows never repeat or vanish between pages.
+Lists are always ordered by a unique key (`Sku`, or `OccurredAt` then `Id`), so rows never repeat or vanish between pages.
 
 ## Background jobs
 
@@ -160,7 +162,8 @@ curl -X POST localhost:5080/api/products -H "Authorization: Bearer $TOKEN" \
 | `GET` | `/api/products/{id}` | Get a product |
 | `POST` | `/api/products/{id}/receive` | Receive stock `{ "quantity": n }`. Needs `ManageInventory` |
 | `POST` | `/api/products/{id}/ship` | Ship stock `{ "quantity": n }`. Needs `ManageInventory` |
-| `GET` | `/api/stock-movements?productId=&page=&pageSize=` | Stock ledger, newest first, with product SKU and name |
+| `GET` | `/api/products/{id}/movements?page=&pageSize=` | One product's ledger, newest first (404 if the product doesn't exist) |
+| `GET` | `/api/stock-movements?page=&pageSize=` | The tenant's whole ledger, newest first, with product SKU and name |
 | `GET` | `/health` | Health check (anonymous) |
 
 Errors are returned as RFC 9457 problem details: 404 not found, 409 conflict, 422 business-rule violation.
@@ -169,6 +172,7 @@ Errors are returned as RFC 9457 problem details: 404 not found, 409 conflict, 42
 
 - `Warehouse.Domain.Tests`: business rules.
 - `Warehouse.Infrastructure.Tests`: tenant isolation, the no-N+1 guarantee, paging, and the background job (SQLite in memory).
+  SQLite can't sort `DateTimeOffset`, so the tests store it as a number (`SqliteModelCustomizer`); PostgreSQL needs nothing.
 - `Warehouse.Api.Tests`: the full HTTP pipeline (token → policy → tenant → data) through `WebApplicationFactory`, with tokens signed by a test key.
 
 ```bash
@@ -190,7 +194,8 @@ dotnet ef migrations add <Name> --project src/Warehouse.Infrastructure \
 - Nullable reference types are on, and warnings are errors. Code style is enforced on build (`.editorconfig`).
 - Entities protect their own invariants: private setters, factory methods, `DomainException` on invalid input.
 - Ids are `Guid.CreateVersion7()` (time-ordered, index-friendly). `TenantId` is strongly typed.
-- Time comes from `TimeProvider` (injected), never `DateTime.Now`, so it can be faked in tests. Stored times are UTC.
+- Time comes from `TimeProvider` (injected), never `DateTime.Now`, so it can be faked in tests. Times are
+  `DateTimeOffset`, normalized to UTC before they are stored.
 - Enums are stored and returned as text (`"Receipt"`), not numbers.
 
 ## Natural next steps

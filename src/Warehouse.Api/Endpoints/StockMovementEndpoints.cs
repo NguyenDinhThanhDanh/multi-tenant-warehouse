@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Http.HttpResults;
 using Warehouse.Api.Tenancy;
 using Warehouse.Application.Common;
-using Warehouse.Application.StockMovements;
+using Warehouse.Application.Products;
 
 namespace Warehouse.Api.Endpoints;
 
@@ -15,6 +15,7 @@ internal static class StockMovementEndpoints
                 .WithTags("Stock movements")
                 .RequireTenant();
 
+            // One product's movements live at GET /api/products/{id}/movements.
             movements.MapGet("/", ListAsync);
 
             return app;
@@ -22,11 +23,10 @@ internal static class StockMovementEndpoints
     }
 
     private static async Task<Ok<PagedResult<StockMovementResponse>>> ListAsync(
-        ListStockMovementsHandler handler,
+        ListAllStockMovementsHandler handler,
         CancellationToken cancellationToken,
-        Guid? productId = null,
         int page = 1,
         int pageSize = PageRequest.DefaultPageSize) =>
         TypedResults.Ok(await handler.HandleAsync(
-            new ListStockMovementsQuery(productId, new PageRequest(page, pageSize)), cancellationToken));
+            new ListAllStockMovementsQuery(new PageRequest(page, pageSize)), cancellationToken));
 }
