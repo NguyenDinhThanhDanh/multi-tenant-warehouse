@@ -22,6 +22,10 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
 
         builder.Property(product => product.Sku).HasMaxLength(Product.SkuMaxLength);
         builder.Property(product => product.Name).HasMaxLength(Product.NameMaxLength);
+
+        // Optimistic concurrency: every UPDATE ends with "AND Version = <version when loaded>".
+        // If another request saved first, no row matches and EF Core throws instead of overwriting.
+        builder.Property(product => product.Version).IsConcurrencyToken();
         builder.Navigation(product => product.Movements).HasField("_movements");
 
         // SKUs are unique per tenant, not globally: two companies may both stock "ABC-1".
